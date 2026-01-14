@@ -1,0 +1,141 @@
+1. Project Background & Scientific Problem I am a PhD student researching the structural landscape of microproteins (<100 amino acids). I use Protein Language Models (ProtT5) to classify sequences into structural states (Globular, Transmembrane, Disordered, Molten, etc.).
+
+    The Biological Challenge: My research distinguishes between Canonical Microproteins (Evolved, coding genes) and Intergenic ORFs (iORFs) (translated stop to stop codon sequences in intergenic regions, often having protein-like composition but lacking evolutionary patterning).
+
+2. Where am I right now I fine tuned the ProtT5 model in 2 different ways:
+
+    Standard Model: Trained on 2500 protein sequences per class (full sequences).
+
+    Robust Model (No_met): Trained on the same dataset but without the N-terminal Methionine ('M') if the first token is a 'M'.
+
+The Goal: I want to know if the trained models are sensitive to the first token being a Methionine, regarding the classification of the two types of microproteins I have (Canonical vs iORFs).
+
+3. The Experimental Design I have 3 dimensions of analysis:
+
+    Model: Standard vs Robust.
+
+    Dataset: Canonical vs iORFs.
+
+    Version (Input Sequence): With Met vs Without Met (NoMet).
+
+Another final dimension is the Length of the sequences being classified: is there a bias in classification or sensitivity to the first token being a Methionine depending on the protein size?
+
+4. The Data Structure (Input for the App) I have 4 CSV files, corresponding to the cross-product of Models and Datasets:
+
+    Canonical_Standard.csv
+
+    Canonical_Robust.csv
+
+    iORFs_Standard.csv
+
+    iORFs_Robust.csv
+
+Crucially, inside EACH CSV file, every row represents a single protein with PAIRED predictions. The columns are:
+
+    seq_id : Protein identifier
+    length : Length of the protein
+    decision_orig : Prediction on the Version With Met
+    decision_no_met : Prediction on the Version Without Met
+    fired_classes_orig : 
+    fired_classes_no_met
+    change_detected : decision_orig == decision_no_met ? 0 : 1
+    prob_globular : Float between 0 and 1
+    prob_globular_noMet : Float between 0 and 1
+    diff_globular : prob_globular - prob_globular_noMet
+    prob_molten : Float between 0 and 1
+    prob_molten_noMet : Float between 0 and 1
+    diff_molten : prob_molten - prob_molten_noMet
+    prob_transmembrane : Float between 0 and 1
+    prob_transmembrane_noMet : Float between 0 and 1
+    diff_transmembrane : prob_transmembrane - prob_transmembrane_noMet
+    prob_disordered : Float between 0 and 1
+    prob_disordered_noMet : Float between 0 and 1
+    diff_disordered : prob_disordered - prob_disordered_noMet
+    prob_shuffled_globular : Float between 0 and 1
+    prob_shuffled_globular_noMet : Float between 0 and 1
+    diff_shuffled_globular : prob_shuffled_globular - prob_shuffled_globular_noMet
+    prob_shuffled_molten : Float between 0 and 1
+    prob_shuffled_molten_noMet : Float between 0 and 1
+    diff_shuffled_molten : prob_shuffled_molten - prob_shuffled_molten_noMet
+
+
+5. Your Task: Architect and Build a Modern Full-Stack Web Application Act as a Senior Full-Stack Engineer. I do not want a simple Streamlit script. I want a robust, production-grade web application architecture that separates the Data Analysis (Python) from the User Interface (modern Frontend).
+
+The Tech Stack:
+
+    Backend (Analysis & API): Use FastAPI (Python).
+
+        This layer handles the heavy lifting: loading CSVs with pandas, computing statistics, calculating "Rescue" logic, and serving data via JSON endpoints.
+
+    Frontend (UI & Interaction): Use React (preferably with Vite).
+
+        This layer handles the state (switching between Canonical/iORFs), the layout, and the interactivity.
+
+    Visualization: Use Plotly.js (via react-plotly.js) for rendering the charts on the client side based on data received from the backend.
+
+    Styling: Use Tailwind CSS for a clean, modern, scientific aesthetic.
+
+Application Architecture & Features:
+
+    Backend Structure (main.py & analysis.py):
+
+        Create endpoints like /api/load-data, /api/sensitivity-stats, /api/rescue-matrix, and /api/length-analysis.
+
+        The backend must accept a "Dataset Type" parameter (Canonical vs iORFs) to return the correct filtered data.
+
+    Frontend Structure (React Components):
+
+        Sidebar/Control Panel: A modern interface to upload the 4 CSV files and a Toggle Switch for the Dataset (Canonical vs iORFs).
+
+        Dynamic Dashboard (Tabs):
+
+            Tab 1 (Sensitivity): Fetches instability data and renders the Bar Chart and Sankey Diagram.
+
+            Tab 2 (Rescue): Fetches the confusion matrix data and renders the Heatmap. Crucial: Implement a toggle or tooltip to explain the "Rescue" concept.
+
+            Tab 3 (Length): Fetches binned data and renders the Line Charts for length bias.
+
+6. Analysis Logic & Scientific Roadmap
+
+The analysis pipeline has been enhanced with three specialized modules ("Thesis Plotting", "Alluvial Matrix", and "Length Sensitivity") to rigorously evaluate the impact of N-terminal Methionine removal.
+
+Core Modules & Logic:
+
+1.  **Model Comparison & Textural Summary (`compare_models.py`)**
+    *   **Goal**: Generate a high-level "Thesis Panel" comparing Standard vs. Robust models.
+    *   **Logic**:
+        *   **Global Instability**: Quantifies the % of predictions that flip when Met is removed (Standard vs. Robust).
+        *   **Side-by-Side Alluvial Flows**: Visualizes the flow of classification changes (e.g., Globular -> Null) for BOTH models independently. This highlights if the Robust model stabilizes the prediction flow.
+        *   **Rescue Effect (NoMetness)**: Specifically analyzes the "No-Met" versions. It checks if proteins classified as "Null" by the Standard model are "rescued" (classified as Structured) by the Robust model.
+        *   **Concordance Validation**: Calculates the % agreement between the Reference (Standard+Met) and the Evaluated (Robust+NoMet) to ensure the new model hasn't drifted too far from ground truth.
+
+2.  **The Alluvial Matrix (`alu.py`)**
+    *   **Goal**: A deep-dive 2x2 matrix of flow diagrams to visualize all dimensions of stability.
+    *   **The 4 Quadrants**:
+        1.  **Standard Stability (Top-Left)**: How Standard model reacts to Met removal (Baseline Noise).
+        2.  **Robust Stability (Top-Right)**: How Robust model reacts to Met removal (Expected Stability).
+        3.  **Cross-Model Agreement (Bottom-Left)**: Do models agree on the full sequence?
+        4.  **Rescue/Hallucination (Bottom-Right)**: Do models agree on the truncated sequence? This visualizes the "Rescue" mechanism (Standard=Null -> Robust=Structure).
+
+3.  **Length & Confidence Sensitivity (`sensitivity.py`)**
+    *   **Goal**: A 4-panel analysis correlating performance with protein size.
+    *   **Panel 1: Instability vs. Length**: Line chart testing the hypothesis that smaller proteins are more sensitive/unstable.
+    *   **Panel 2: Rescue Profile**: Histogram showing the size distribution of "Rescued" proteins. Are we mostly saving small peptides?
+    *   **Panel 3: Confidence Drop**: Boxplots showing the loss of probability confidence when Met is removed. Does the Standard model become "unsure" while Robust stays confident?
+    *   **Panel 4: Null Rate**: Bar chart comparing how often each model defaults to "Null / Disordered" for truncated inputs.
+
+Harmonization Strategy:
+The backend will ingest the raw CSVs and process them through these three logic layers. The Frontend will mirror this structure:
+*   **Tab 1 (Model Comparison)**: Side-by-Side Sankeys (Flows) + Instability Bars.
+*   **Tab 2 (The Matrix)**: Interactive Alluvial/Sankey selectors to view the 4 dimensions.
+*   **Tab 3 (Length/Sensitivity)**: The 4-panel grid (Instability, Rescue Hist, Confidence, Null Rate).
+
+7. Deliverables:
+
+    Project Structure: A clear text representation of the file tree (e.g., /backend, /frontend).
+
+    Backend Code: The complete FastAPI code to process the 4 CSVs and serve the specific JSON structures needed for the plots.
+
+    Frontend Code: The key React components (Dashboard, Tabs, Plotly wrappers) demonstrating how to fetch data from the Python backend and update the UI dynamically without reloading the page.
+
+    Instructions: A brief guide on how to run both servers locally.
